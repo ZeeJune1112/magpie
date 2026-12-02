@@ -25,6 +25,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -287,22 +288,29 @@ func reviewRoom(cs []candidate, reviewer string) int {
 	return max(min(reviewMost, window*6/10-reviewMaxTokens), 1)
 }
 
-// reviewVerdict reads the reviewer's reply: redo, and why, when it sent the
-// answer back. Anything but a REDO lets the answer go.
-func reviewVerdict(said string) (redo bool, why string) {
+// reviewVerdict reads the reviewer's first non-empty line and returns an
+// error when it contains neither verdict.
+func reviewVerdict(said string) (redo bool, why string, err error) {
 	for _, ln := range strings.Split(said, "\n") {
 		ln = strings.TrimSpace(strings.Trim(strings.TrimSpace(ln), "*`#>_"))
 		if ln == "" {
 			continue
 		}
 		up := strings.ToUpper(ln)
-		if !strings.HasPrefix(up, "REDO") {
-			return false, ""
+		if strings.TrimSuffix(up, ".") == "APPROVE" {
+			return false, "", nil
 		}
-		why = strings.TrimSpace(strings.TrimLeft(ln[len("REDO"):], " :：-—*`_"))
-		return true, cmp.Or(why, "no reason given")
+		if !strings.HasPrefix(up, "REDO") {
+			break
+		}
+		rest := ln[len("REDO"):]
+		reason := strings.TrimLeft(rest, " \t:：-—*`_")
+		if rest != "" && rest == reason {
+			break
+		}
+		return true, cmp.Or(strings.TrimSpace(reason), "no reason given"), nil
 	}
-	return false, ""
+	return false, "", errors.New("reviewer returned neither APPROVE nor REDO")
 }
 
 // review asks the group's reviewer, model, whether answer answers q, shown
@@ -338,8 +346,7 @@ func (s *Server) review(ctx context.Context, q *Request, answer, model string, m
 			said.WriteString(b.Text)
 		}
 	}
-	redo, why = reviewVerdict(said.String())
-	return redo, why, nil
+	return reviewVerdict(said.String())
 }
 
 // callBegins says one server-sent event of a reply begins a call of one

@@ -294,6 +294,36 @@ func TestReviewFailsOpen(t *testing.T) {
 	}
 }
 
+func TestReviewInvalidResponseDoesNotSpendReview(t *testing.T) {
+	for _, tc := range []struct{ name, verdict string }{
+		{"empty", ""},
+		{"unrecognized", "looks fine"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, b := reviewGroup(t)
+			b.verdict = tc.verdict
+			post := func(results int, want string) {
+				t.Helper()
+				code, out := postAs(t, s, "s1", chat("fix the bug", nil, results, ""))
+				if code != http.StatusOK || !strings.Contains(out, "from ka") {
+					t.Fatalf("%d %s", code, out)
+				}
+				if got := groupRoute(t, s).Tries[0].Reviewed; got != want {
+					t.Errorf("after %d tool results: reviewed %q, want %q", results, got, want)
+				}
+			}
+			post(reviewLeast, "unreviewed")
+			b.mu.Lock()
+			b.verdict = "APPROVE"
+			b.mu.Unlock()
+			post(reviewLeast+1, "approved")
+			if _, asks := b.counts(); asks != 2 {
+				t.Errorf("reviewer asked %d times, want 2", asks)
+			}
+		})
+	}
+}
+
 // The reviewer's own answers, and a group with no reviewer, aren't held.
 func TestReviewOnlyOthersAnswers(t *testing.T) {
 	s, a, b := reviewGroup(t)
@@ -324,17 +354,20 @@ func TestReviewVerdict(t *testing.T) {
 	for said, want := range map[string]string{
 		"APPROVE":                      "",
 		"Approve.":                     "",
-		"":                             "",
-		"looks fine":                   "",
 		"REDO: misses the second part": "misses the second part",
 		"**REDO** — wrong file":        "wrong file",
 		"\n\n> redo: 4, not 5":         "4, not 5",
 		"REDO":                         "no reason given",
 		"REDO：答案错了":                    "答案错了",
 	} {
-		redo, why := reviewVerdict(said)
-		if redo != (want != "") || why != want {
-			t.Errorf("%q: %v %q, want %q", said, redo, why, want)
+		redo, why, err := reviewVerdict(said)
+		if err != nil || redo != (want != "") || why != want {
+			t.Errorf("%q: %v %q %v, want %q", said, redo, why, err, want)
+		}
+	}
+	for _, said := range []string{"", "looks fine", "APPROVED", "REDOING the work"} {
+		if _, _, err := reviewVerdict(said); err == nil {
+			t.Errorf("%q: want an invalid verdict error", said)
 		}
 	}
 }
