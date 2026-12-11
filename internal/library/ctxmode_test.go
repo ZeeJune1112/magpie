@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/agent"
+	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/testenv"
 )
 
@@ -103,6 +104,48 @@ func ctxAgentOf(v *CtxModeView, id string) (CtxModeAgent, bool) {
 		return CtxModeAgent{}, false
 	}
 	return v.Agents[i], true
+}
+
+func TestCtxModeCodexWithOnlyDesktopCLI(t *testing.T) {
+	var do func(string, []string) (string, error)
+	h, ran := ctxHome(t, "24.15.0", func(name string, args []string) (string, error) { return do(name, args) })
+	do = ctxAgentsDo(t, h)
+	bin := filepath.Join(h, "Store App", "app", "resources", "codex.exe")
+	write(t, bin, "MZ")
+	wasDetected, wasBundle, wasRun := detected, ctxCodexAppCLI, ctxRun
+	t.Cleanup(func() { detected, ctxCodexAppCLI, ctxRun = wasDetected, wasBundle, wasRun })
+	a := &agent.Agent{ID: "codex", Name: "Codex", Bin: "codex", Dir: filepath.Join(h, ".codex")}
+	detected = func() []*agent.Agent { return []*agent.Agent{a} }
+	ctxCodexAppCLI = func() string { return bin }
+	if path := ctxBin(a); filepath.Dir(path) != filepath.Join(h, "bin") {
+		t.Fatalf("ctxBin(Codex with standalone CLI) = %q, want the CLI on PATH", path)
+	}
+	t.Setenv("PATH", t.TempDir())
+	proc.Forget()
+	t.Cleanup(proc.Forget)
+	ctxRun = func(path string, env []string, args ...string) (string, error) {
+		if path != bin {
+			return "", fmt.Errorf("ran %q, want %q", path, bin)
+		}
+		return wasRun(path, env, args...)
+	}
+	if _, ok := ctxAgentOf(ReadCtxMode(), "codex"); !ok {
+		t.Fatal("context-mode omitted Codex with only a desktop CLI")
+	}
+	view, err := SetCtxMode("codex", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row, ok := ctxAgentOf(view, "codex"); !ok || !row.On || len(*ran) != 2 {
+		t.Fatalf("Codex after enabling context-mode: %+v, commands %v", row, *ran)
+	}
+	view, err = SetCtxMode("codex", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row, ok := ctxAgentOf(view, "codex"); !ok || row.On || len(*ran) != 3 {
+		t.Fatalf("Codex after disabling context-mode: %+v, commands %v", row, *ran)
+	}
 }
 
 // Each agent gets context-mode with its own install command and loses it

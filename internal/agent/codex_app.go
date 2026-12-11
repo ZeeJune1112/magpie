@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -165,6 +167,29 @@ func CodexAppInstalled() bool {
 		return false
 	}
 	return (&Agent{ID: "codex"}).AppVersion() != ""
+}
+
+// CodexAppCLI is the executable bundled with the local Codex app, if present.
+func CodexAppCLI() string {
+	app := desktopApps["codex"]
+	switch {
+	case restartOnWindows:
+		if pkg, _ := storeAppPackage(windowsStorePackages(), app.store, app.publisher); pkg != "" {
+			return storeCodexBin(windowsStorePackageRoot(pkg))
+		}
+	case restartOnMac:
+		for _, bundle := range macBundles(app) {
+			info, ok := bundleInfo(bundle)
+			if !ok || !info.hasID || info.id != app.id {
+				continue
+			}
+			bin := filepath.Join(bundle, "Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex")
+			if st, err := os.Stat(bin); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+				return bin
+			}
+		}
+	}
+	return ""
 }
 
 // OpenCodexApp opens the Codex desktop app, which brings its window up

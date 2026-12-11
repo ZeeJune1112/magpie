@@ -182,16 +182,19 @@ var ctxNode = func() (path, version string) {
 func ctxAgents() []*agent.Agent {
 	var out []*agent.Agent
 	for _, a := range detected() {
-		if _, ok := ctxLanes[ctxKind(a.ID)]; !ok || a.WSL != "" || a.CLIMissing() {
+		kind := ctxKind(a.ID)
+		if _, ok := ctxLanes[kind]; !ok || a.WSL != "" || (kind != "codex" && a.CLIMissing()) {
 			continue
 		}
-		if ctxBin(a) == "" && ctxKind(a.ID) != "pi" {
+		if ctxBin(a) == "" && kind != "pi" {
 			continue
 		}
 		out = append(out, a)
 	}
 	return out
 }
+
+var ctxCodexAppCLI = agent.CodexAppCLI
 
 // ctxBin is the command of a's magpie runs to switch it: a Claude Code
 // folder's is Claude Code's own (the one magpie downloaded when the user
@@ -208,6 +211,11 @@ func ctxBin(a *agent.Agent) string {
 		return claudecode.Find()
 	case "omp":
 		return ompBin(ompPlace{a: a})
+	case "codex":
+		if p := a.BinPath(); p != "" {
+			return p
+		}
+		return ctxCodexAppCLI()
 	case "zcode":
 		// magpie's ZCode row is the app's; its zcode command is the CLI
 		// that installs plugins for it

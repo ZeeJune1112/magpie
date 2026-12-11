@@ -32,6 +32,9 @@ func TestCodexStoreAppReadsTheConfig(t *testing.T) {
 		return "codex-cli 0.171.0-alpha.13.2"
 	}
 	t.Cleanup(func() { windowsStorePackages, windowsStorePackageRoot, runVersion = wasStore, wasRoot, wasRun })
+	if got := CodexAppCLI(); got != bin {
+		t.Fatalf("CodexAppCLI() = %q, want Store app CLI %q", got, bin)
+	}
 	got := codexReaders(place{home: home})
 	if !slices.Contains(got, CodexReader{Kind: "app", Version: "0.171.0-alpha.13.2"}) {
 		t.Fatalf("the Store app's Codex CLI version is missing: %+v", got)
@@ -80,6 +83,13 @@ func TestCodexStoreAppWritesTheCompactionThreshold(t *testing.T) {
 				return tc.says
 			}
 			t.Cleanup(func() { windowsStorePackages, windowsStorePackageRoot, runVersion = wasStore, wasRoot, wasRun })
+			wantBin := bin
+			if tc.unknownRoot || tc.layout == "" {
+				wantBin = ""
+			}
+			if got := CodexAppCLI(); got != wantBin {
+				t.Fatalf("CodexAppCLI() = %q, want %q", got, wantBin)
+			}
 			setAsyncCompact(t, true, 70)
 			cx := codex(home)
 			route(t, cx, read)
