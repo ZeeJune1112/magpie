@@ -379,7 +379,7 @@ func libraryCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if unused != "" && len(res.Changed) == 0 && len(res.Problems) == 0 {
+	if unused != "" && len(res.Changed) == 0 && len(res.Removed) == 0 && len(res.Problems) == 0 {
 		// a server added with no agents= is given to none, which isn't
 		// every agent having it already
 		fmt.Println(green.Render("✓"), unused, "is in the library, given to no agent yet")
@@ -544,12 +544,24 @@ func libraryAgents(s, kind string) ([]string, error) {
 }
 
 func printLibraryResult(res *library.Result, assigned bool) {
-	if assigned && len(res.Changed) == 0 && len(library.Failed(res.Problems)) == 0 {
-		fmt.Println(green.Render("✓"), "agent selection saved in the library")
-	} else if len(res.Changed) == 0 {
-		fmt.Println(green.Render("✓"), "every agent already has it")
-	} else {
+	if len(res.Changed) > 0 {
 		fmt.Println(green.Render("✓"), "written into", strings.Join(res.Changed, ", "))
+		for _, id := range res.Changed {
+			if readers := res.SharedSkills[id]; len(readers) > 0 {
+				fmt.Println("  ", id, "skills folder shared with", strings.Join(readers, ", "))
+			}
+		}
+	}
+	if len(res.Removed) > 0 {
+		fmt.Println(green.Render("✓"), "removed from", strings.Join(res.Removed, ", "))
+	}
+	if len(res.Changed) == 0 && len(res.Removed) == 0 && len(library.Failed(res.Problems)) == 0 &&
+		len(res.Unimported) == 0 && len(res.Unupdated) == 0 && len(res.Unremoved) == 0 && len(res.Skipped) == 0 {
+		if assigned {
+			fmt.Println(green.Render("✓"), "agent selection saved in the library")
+		} else {
+			fmt.Println(green.Render("✓"), "every agent already has it")
+		}
 	}
 	for _, p := range res.Problems {
 		printProblem(p)
@@ -1277,12 +1289,7 @@ func mergeResults(a, b *library.Result) *library.Result {
 	if a == nil {
 		return b
 	}
-	for _, c := range b.Changed {
-		if !slices.Contains(a.Changed, c) {
-			a.Changed = append(a.Changed, c)
-		}
-	}
-	a.Problems = append(a.Problems, b.Problems...)
+	a.MergeChanges(b)
 	return a
 }
 

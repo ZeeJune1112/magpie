@@ -141,6 +141,8 @@ skill's original relative path (`skillPickerList`, `library-pick-scroll.test.cjs
 
 ## Constraints and failure behavior
 
+- When a sync takes a managed skill out of an agent, [Result](../../internal/library/sync.go) lists that agent in `removed`. A sync can both write and remove entries for one agent. The [CLI](../../internal/cli/library_cli.go) reports each action and names other readers of a shared skills folder alongside its writer. The [Library page](../../internal/gui/assets/plugins/library/client.js) also accepts older responses that include unticked agents in `changed`. A failed write alone must never report that every agent already has the item. See `TestSkillAgentsReassignReportsTakenOutAndWrittenInto`, `TestSkillTakeOverSharedDirectory` and `library-toggle-status.test.cjs` (#9559).
+
 - Project sync removes complete Magpie blocks in `.gitignore` and
   `info/exclude`, keeping user lines and their original line endings.
   Files with no matching block are left untouched unless sync needs to

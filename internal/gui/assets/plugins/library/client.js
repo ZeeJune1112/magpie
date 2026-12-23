@@ -1341,13 +1341,16 @@ magpie.plugin("library", (ctx) => {
       status(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error }) + (told.length > 1 ? " " + t("(and {n} more)", { n: told.length - 1 }) : ""), "warn", 8000);
       return;
     }
-    const n = res.changed?.length || 0;
-    const out = given ? (res.changed || []).filter((id) => !given.includes(id)).length : 0;
-    if (done) status(typeof done === "function" ? done(res) : done, "ok");
-    else if (out && out === n) status(n === 1 ? t("Removed from {agent}", { agent: nameOf(res.changed[0]) }) : t("Removed from {n} agents", { n }), "ok");
-    else if (out) status(t("{n} agents updated", { n }), "ok");
-    else if (n) status(n === 1 ? t("Written to {agent}", { agent: nameOf(res.changed[0]) }) : t("Written to {n} agents", { n }), "ok");
-    else status(t("Saved — the agents already had it"), "ok");
+    if (done) return status(typeof done === "function" ? done(res) : done, "ok");
+    const changed = res.changed || [];
+    // Older servers and MCP include unticked agents in changed.
+    const removed = res.removed ?? (given ? changed.filter((id) => !given.includes(id)) : []);
+    if (!res.removed && removed.length && removed.length < changed.length) return status(t("{n} agents updated", { n: changed.length }), "ok");
+    const writes = !res.removed && removed.length ? [] : changed;
+    const parts = [];
+    if (writes.length) parts.push(writes.length === 1 ? t("Written to {agent}", { agent: nameOf(writes[0]) }) : t("Written to {n} agents", { n: writes.length }));
+    if (removed.length) parts.push(removed.length === 1 ? t("Removed from {agent}", { agent: nameOf(removed[0]) }) : t("Removed from {n} agents", { n: removed.length }));
+    status(parts.join(" · ") || t("Saved — the agents already had it"), "ok");
   }
 
   // What the last change couldn't write, whole: a chip's amber dot holds

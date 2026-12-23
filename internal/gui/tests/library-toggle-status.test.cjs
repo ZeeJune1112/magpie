@@ -34,10 +34,14 @@ function server(lang) {
     if (m) {
       const body = req.postDataJSON();
       const x = lib[m[1]].find((y) => y.name === body.name);
-      // every agent turned on or off is written
-      const changed = [...body.agents.filter((a) => !x.agents.includes(a)), ...x.agents.filter((a) => !body.agents.includes(a))];
+      const changed = body.agents.filter((a) => !x.agents.includes(a));
+      const removed = x.agents.filter((a) => !body.agents.includes(a));
+      // MCP and older servers still include removals in changed.
+      const result = m[1] === "skills" ? { changed, removed } : { changed: [...changed, ...removed] };
+      // A sync can also remove another managed entry during a write.
+      if (m[1] === "skills" && !x.agents.length && changed.includes("dsh")) removed.push("codex");
       x.agents = body.agents;
-      return route.fulfill({ json: { ...lib, result: { changed, problems: [] } } });
+      return route.fulfill({ json: { ...lib, result: { ...result, problems: [] } } });
     }
     if (url.pathname === "/api/usage/quotas") return route.fulfill({ json: [] });
     if (url.pathname === "/api/groups") return route.fulfill({ json: { groups: [] } });
@@ -90,6 +94,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await chip("dsh").getAttribute("aria-pressed"), "false");
           await chip("codex").click();
           await said(w.offCodex);
+          if (tab === "skills") {
+            await chip("dsh").click();
+            await said(w.on + " · " + w.offCodex);
+          }
           await ctx.close();
         });
       }

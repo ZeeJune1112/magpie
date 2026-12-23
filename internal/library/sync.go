@@ -17,9 +17,11 @@ import (
 
 // Result is what a change did to the agents.
 type Result struct {
-	Changed  []string  `json:"changed"`  // agents whose files were written
-	Problems []Problem `json:"problems"` // what couldn't be written, and why
-	Backup   string    `json:"backup,omitempty"`
+	Changed      []string            `json:"changed"`           // agents whose files were written
+	Removed      []string            `json:"removed,omitempty"` // agents whose managed skills were taken out
+	SharedSkills map[string][]string `json:"-"`                 // other readers of a skill folder written in this sync, for the CLI
+	Problems     []Problem           `json:"problems"`          // what couldn't be written, and why
+	Backup       string              `json:"backup,omitempty"`
 	// Missing are the servers and skills (mcp:<name>, skill:<name>) a
 	// profile named that the library no longer has
 	Missing []string `json:"missing,omitempty"`
@@ -107,6 +109,39 @@ func Failed(ps []Problem) []Problem {
 func (r *Result) changed(agent string) {
 	if !slices.Contains(r.Changed, agent) {
 		r.Changed = append(r.Changed, agent)
+	}
+}
+
+func (r *Result) wroteSkill(t *Target) {
+	r.changed(t.Agent.ID)
+	r.noteReaders(t.Agent.ID, t.SameSkills)
+}
+
+func (r *Result) noteReaders(id string, readers []string) {
+	if len(readers) == 0 {
+		return
+	}
+	if r.SharedSkills == nil {
+		r.SharedSkills = make(map[string][]string)
+	}
+	r.SharedSkills[id] = readers
+}
+
+// MergeChanges combines the agent changes and problems of successive syncs.
+func (r *Result) MergeChanges(other *Result) {
+	for _, id := range other.Changed {
+		r.changed(id)
+		r.noteReaders(id, other.SharedSkills[id])
+	}
+	for _, id := range other.Removed {
+		r.removed(id)
+	}
+	r.Problems = append(r.Problems, other.Problems...)
+}
+
+func (r *Result) removed(agent string) {
+	if !slices.Contains(r.Removed, agent) {
+		r.Removed = append(r.Removed, agent)
 	}
 }
 

@@ -1010,7 +1010,13 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 				mine = append(mine, name)
 				continue
 			}
-			res.changed(id)
+			// the agent that still has the skill gets it at the path it
+			// names now, a write; one unticked has the old entry taken out
+			if wanted(s) {
+				res.changed(id)
+			} else {
+				res.removed(id)
+			}
 		}
 		if l.blocked(p) {
 			mine = append(mine, name)
@@ -1025,7 +1031,9 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			continue
 		}
 		l.dropOld(p, name)
-		res.changed(id)
+		// the skill the agent no longer receives is taken out of its
+		// folder: files moved, but nothing was written there (#9559)
+		res.removed(id)
 	}
 	for _, s := range l.Skills {
 		if !s.gives(id) && !alsoOwn(s) {
@@ -1066,7 +1074,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 				continue
 			} else if made && ours(p, s.Name) && linked(p) {
 				// what its link leads to is new
-				res.changed(id)
+				res.wroteSkill(t)
 			}
 		}
 		// kept in ~/.agents/skills under another name (sharedEntry): the
@@ -1090,7 +1098,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 						res.fail(id, "skill:"+s.Name, err)
 					} else {
 						own = nil // read again: it is gone from there
-						res.changed(id)
+						res.wroteSkill(t)
 					}
 				default:
 					res.Problems = append(res.Problems, Problem{Agent: id, What: "skill:" + s.Name, Own: true,
@@ -1103,7 +1111,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 				if _, err := setAside(id, p); err != nil {
 					res.fail(id, "skill:"+s.Name, err)
 				} else {
-					res.changed(id)
+					res.wroteSkill(t)
 				}
 			}
 			continue
@@ -1128,7 +1136,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 					res.fail(id, "skill:"+s.Name, err)
 					continue
 				} else if ok {
-					res.changed(id)
+					res.wroteSkill(t)
 				}
 			}
 			// a copy is made again once the library's skill has changed: in
@@ -1147,7 +1155,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 				if err := copyInAs(p, s.Name, as); err != nil {
 					res.fail(id, "skill:"+s.Name, err)
 				} else {
-					res.changed(id)
+					res.wroteSkill(t)
 				}
 			}
 			continue
@@ -1201,7 +1209,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			continue
 		}
 		mine = append(mine, s.Name)
-		res.changed(id)
+		res.wroteSkill(t)
 	}
 	a.Skills = mine
 }

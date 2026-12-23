@@ -229,12 +229,7 @@ func UpdatePlugins(names []string) (*Result, error) {
 		}
 		all.Updated = append(all.Updated, n)
 		all.Current = append(all.Current, res.Current...)
-		for _, a := range res.Changed {
-			if !slices.Contains(all.Changed, a) {
-				all.Changed = append(all.Changed, a)
-			}
-		}
-		all.Problems = append(all.Problems, res.Problems...)
+		all.MergeChanges(res)
 		all.Skipped = append(all.Skipped, res.Skipped...)
 		if res.Backup != "" {
 			all.Backup = res.Backup

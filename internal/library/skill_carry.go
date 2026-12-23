@@ -101,12 +101,7 @@ func fetchSkills(names []string, res *Result) {
 	for _, n := range r.Gone {
 		res.Problems = append(res.Problems, notFetched(n, "its source doesn't have it any more"))
 	}
-	for _, a := range r.Changed {
-		if !slices.Contains(res.Changed, a) {
-			res.Changed = append(res.Changed, a)
-		}
-	}
-	res.Problems = append(res.Problems, r.Problems...)
+	res.MergeChanges(r)
 }
 
 func notFetched(name, why string) Problem {
