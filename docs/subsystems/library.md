@@ -141,6 +141,7 @@ skill's original relative path (`skillPickerList`, `library-pick-scroll.test.cjs
 
 ## Constraints and failure behavior
 
+- `magpie library skill how` reads the saved default and the effective mode for each detected skills target through [SkillModes](../../internal/library/skill_how.go). It uses the same shared-folder and required-copy rules as the Library page. The mode describes the sync policy. An individual entry can still be a fallback copy. The query and [help](../../internal/cli/help_cli.go) for `how` and `take-over` run before startup migrations. See `TestSkillHowReadOnly`.
 - When a sync takes a managed skill out of an agent, [Result](../../internal/library/sync.go) lists that agent in `removed`. A sync can both write and remove entries for one agent. The [CLI](../../internal/cli/library_cli.go) reports each action and names other readers of a shared skills folder alongside its writer. The [Library page](../../internal/gui/assets/plugins/library/client.js) also accepts older responses that include unticked agents in `changed`. A failed write alone must never report that every agent already has the item. See `TestSkillAgentsReassignReportsTakenOutAndWrittenInto`, `TestSkillTakeOverSharedDirectory` and `library-toggle-status.test.cjs` (#9559).
 
 - Project sync removes complete Magpie blocks in `.gitignore` and

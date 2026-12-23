@@ -47,6 +47,15 @@ func helpFor(args []string) string {
 		}
 		return groupUsage
 	case "library", "lib":
+		if len(args) > 2 && (args[1] == "skill" || args[1] == "skills") {
+			switch args[2] {
+			case "how":
+				return skillHowUsage
+			case "take-over":
+				return skillTakeOverUsage
+			}
+		}
+
 		if len(args) > 1 && (args[1] == "project" || args[1] == "projects") {
 			return "  " + libraryProjectUsage
 		}

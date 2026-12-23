@@ -63,6 +63,7 @@ const libraryUsage = `magpie library                     what the library gives 
   magpie library skill rm --gone [--yes] [--no-backup]  every skill an update found removed from its source (asks first; --yes doesn't)
   magpie library skill update [name] fetch a skill from GitHub again; with no name, every one from there
                                      (one changed here is left as it is; update it by name with --replace-edits)
+  magpie library skill how            show the default and each agent's effective link or copy mode (read only)
   magpie library skill how link|copy [agent]   give skills as links to the library's or as copies: every agent's way, or one agent's
   magpie library skill how default <agent>     the agent goes the library's way again
   magpie library skill where agents|shared     skills go to the agents ticked, or also into ~/.agents/skills for every agent and tool that reads it
@@ -88,6 +89,45 @@ const libraryUsage = `magpie library                     what the library gives 
   magpie library rtk upgrade         bring RTK up to its latest release, the way it was installed
   magpie library rtk path            put RTK on the PATH the agents get, when it isn't (their hooks run it by name)
 `
+
+const skillHowUsage = `magpie library skill how
+  Show the default and each detected agent's effective link or copy mode (read only).
+  Agents sharing a folder get copies when one needs copies.
+
+magpie library skill how link|copy [agent]
+  Change the default or one agent's mode and sync the skills.
+magpie library skill how default <agent>
+  Clear that agent's override and sync the skills.
+
+Example: magpie library skill how copy codex`
+
+const skillTakeOverUsage = `magpie library skill take-over <name…>|--new
+  Move named skills into the library and sync them back to the agents that had them.
+  This changes the agents' skill folders and can move skills out of ~/.agents/skills.
+  --new takes over all newly discovered skills offered on the Library page.
+
+Example: magpie library skill take-over reframe sharpen`
+
+func printSkillModes() error {
+	mode, agents, err := library.SkillModes()
+	if err != nil {
+		return err
+	}
+	fmt.Println("Default:", mode)
+	for _, a := range agents {
+		source := "default"
+		switch {
+		case len(a.CopyWith) > 0:
+			source = "shared with " + strings.Join(a.CopyWith, ", ")
+		case a.MustCopy || a.CopyWhy != "":
+			source = "required"
+		case a.HowOwn:
+			source = "override"
+		}
+		fmt.Printf("%-20s %s (%s)\n", a.ID, a.How, source)
+	}
+	return nil
+}
 
 // libraryCmd is magpie library …: the instructions, MCP servers and skills
 // magpie keeps once and writes into every agent.
@@ -322,6 +362,8 @@ func libraryCmd(args []string) error {
 			if res, err = library.UpdateSkills(); err == nil && len(res.Installed) > 0 {
 				fmt.Println(green.Render("✓"), "added from their repositories:", strings.Join(res.Installed, ", "))
 			}
+		case len(rest) == 1 && rest[0] == "how":
+			return printSkillModes()
 		case (len(rest) == 2 || len(rest) == 3) && rest[0] == "how":
 			how, agent := rest[1], ""
 			if len(rest) == 3 {

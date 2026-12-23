@@ -1466,6 +1466,16 @@ func here(a *agent.Agent) (ok, known bool) {
 }
 
 func targetsLooked(gone bool) ([]*Target, []*agent.Agent, []string) {
+	out, asleep, unknown := findTargets(gone)
+	for _, t := range out {
+		if t.Agent.WSL != "" {
+			keepShape(t)
+		}
+	}
+	return out, asleep, unknown
+}
+
+func findTargets(gone bool) ([]*Target, []*agent.Agent, []string) {
 	var out []*Target
 	var asleep []*agent.Agent
 	var unknown []string
@@ -1542,11 +1552,6 @@ func targetsLooked(gone bool) ([]*Target, []*agent.Agent, []string) {
 	agySharedBoth(out)
 	readsWith(out)
 	sameWith(out)
-	for _, t := range out {
-		if t.Agent.WSL != "" {
-			keepShape(t)
-		}
-	}
 	return out, asleep, unknown
 }
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -139,5 +140,33 @@ func TestSkillTakeOverSharedDirectory(t *testing.T) {
 	out, err := captureStdout(t, func() error { return libraryCmd([]string{"library", "skill", "take-over", "reframe", "sharpen"}) })
 	if err != nil || !strings.Contains(out, "codebuddy") || !strings.Contains(out, "workbuddy") || strings.Count(out, "shared with") != 1 {
 		t.Fatalf("shared directory: %q %v", out, err)
+	}
+}
+
+func TestSkillHowReadOnly(t *testing.T) {
+	h, write := skillReportHome(t)
+	path := filepath.Join(filepath.Dir(library.Dir()), "library.json")
+	write(path, `{"skillHow":{"codex":"copy","claude":"copy"}}`)
+	before := tree(t, h)
+	out, err := runOut(t, "library", "skill", "how")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(out)
+	for _, want := range []string{"Default: link", "codex copy (override)", "cc-haha copy (shared with Claude Code)", "gemini link (default)"} {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, cmd := range []string{"how", "take-over"} {
+		for _, flag := range []string{"-h", "--help"} {
+			out, err := runOut(t, "library", "skill", cmd, flag)
+			if err != nil || !strings.Contains(out, "magpie library skill "+cmd) || strings.Contains(out, "library mcp") || !strings.Contains(out, "Example") {
+				t.Errorf("%s %s: %v %.100s", cmd, flag, err, out)
+			}
+		}
+	}
+	if after := tree(t, h); !reflect.DeepEqual(before, after) {
+		t.Fatal("query or help changed the home directory")
 	}
 }

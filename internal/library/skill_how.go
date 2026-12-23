@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/yetone/magpie/internal/proc"
 )
 
 // The ways an agent can be given its skills.
@@ -106,6 +108,68 @@ func (l *Library) howOf(id string) string {
 		return HowCopy
 	}
 	return HowLink
+}
+
+// SkillModes reads the effective modes without running Read's repairs or a sync.
+func SkillModes() (string, []AgentView, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	l, err := readSaved()
+	if err != nil {
+		return "", nil, err
+	}
+	defer readParts()()
+	var targets []*Target
+	proc.Steady(func() { targets, _, _ = findTargets(false) })
+	skillsAt := skillLocations(targets)
+	var agents []AgentView
+	for _, t := range targets {
+		if t.Skills == "" {
+			continue
+		}
+		av := AgentView{ID: t.Agent.ID}
+		l.fillSkillMode(&av, t, targets, skillsAt)
+		agents = append(agents, av)
+	}
+	return l.howOf(""), agents, nil
+}
+
+func skillLocations(targets []*Target) map[*Target]string {
+	// each agent's skills folder as it really is, links followed: the
+	// agents reading the same one get copies together (copyWhy)
+	skillsAt := map[*Target]string{}
+	for _, t := range targets {
+		if t.Skills != "" {
+			skillsAt[t] = realDir(t.Skills)
+		}
+	}
+	return skillsAt
+}
+
+func (l *Library) fillSkillMode(av *AgentView, t *Target, targets []*Target, skillsAt map[*Target]string) {
+	_, av.HowOwn = l.SkillHow[t.Agent.ID]
+	av.How, av.MustCopy = l.howOf(t.Agent.ID), t.Copy || t.Desktop != nil
+	var sharers []*Target
+	for _, o := range targets {
+		if o != t && o.Skills != "" && skillsAt[o] == skillsAt[t] {
+			sharers = append(sharers, o)
+		}
+	}
+	av.CopyWhy, av.CopyWith = l.copyWhy(t, sharers)
+	// its folder is ~/.agents/skills, which an agent that can't
+	// use a link reads too: copies there (sharedCopies)
+	if av.CopyWhy == "" && !av.MustCopy && av.How != HowCopy && skillsAt[t] == realDir(sharedSkillsDir()) && sharedCopies(targets) {
+		for _, o := range targets {
+			if o != t && !o.Gone && o.Agent.WSL == "" && o.readsSharedDir() && slices.Contains(linkBlind, baseID(o)) {
+				av.CopyWith = append(av.CopyWith, o.Agent.Name)
+			}
+		}
+		av.CopyWhy = copyShared
+	}
+
+	if av.MustCopy || av.CopyWhy == copyShared {
+		av.How = HowCopy
+	}
 }
 
 // SetSkillHow sets the way the library gives its skills to every agent

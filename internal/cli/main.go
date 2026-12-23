@@ -637,6 +637,11 @@ func run(args []string) error {
 			return toolCmd(args[1:])
 		case codexrelay.Command: // internal: what a quitting magpie leaves for Codex's open threads
 			return codexrelay.Main(args[1:], gateway.CodexRelay())
+		case "library", "lib":
+			// The mode query must run before startUp migrates files and creates plugins.yml.
+			if len(args) == 3 && (args[1] == "skill" || args[1] == "skills") && args[2] == "how" {
+				return libraryCmd(args)
+			}
 		case "data": // where magpie's files are, and moving them: before anything is made in them
 			return dataCmd(args[1:])
 		case "uninstall":
